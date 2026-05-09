@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>30秒タイマー</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface2: #1e1e1e;
+    --border: rgba(255,255,255,0.08);
+    --text: #f0f0f0;
+    --text2: #888;
+    --text3: #555;
+    --accent: #4a9eff;
+    --green: #2ecc8a;
+    --amber: #f0a030;
+    --red: #e84040;
+    --radius: 12px;
+  }
+
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, 'Helvetica Neue', sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: env(safe-area-inset-top, 16px) 20px env(safe-area-inset-bottom, 16px);
+    gap: 0;
+  }
+
+  /* ── TIME DISPLAY ── */
+  #display {
+    font-size: clamp(88px, 28vw, 140px);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -4px;
+    line-height: 1;
+    color: var(--text);
+    transition: color 0.2s;
+    margin-bottom: 4px;
+  }
+  #display.warning { color: var(--red); }
+  #display.extra-mode { color: var(--amber); }
+
+  #qcount {
+    font-size: 17px;
+    color: var(--text2);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 20px;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── PROGRESS PIPS ── */
+  #progress {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    justify-content: center;
+    max-width: 380px;
+    margin-bottom: 16px;
+    padding: 0 4px;
+  }
+  .pip {
+    width: 13px; height: 13px;
+    border-radius: 3px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    transition: background 0.15s, border-color 0.15s;
+    flex-shrink: 0;
+  }
+  .pip.done { background: var(--green); border-color: #1a8860; }
+  .pip.current { background: var(--accent); border-color: #2a7edf; animation: pulse 0.9s ease-in-out infinite; }
+  .pip.extra-pip { background: var(--amber); border-color: #c07820; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.4} }
+
+  /* ── EXTRA DOTS ── */
+  #extra-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+  #extra-label {
+    font-size: 12px;
+    color: var(--text3);
+    letter-spacing: 0.3px;
+  }
+  .edot {
+    width: 9px; height: 9px;
+    border-radius: 50%;
+    background: var(--amber);
+    border: 1px solid #c07820;
+    transition: background 0.2s, border-color 0.2s;
+  }
+  .edot.used { background: var(--surface2); border-color: var(--border); }
+
+  /* ── STATUS ── */
+  #status {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 20px;
+  }
+  #status.running { color: var(--accent); }
+  #status.done { color: var(--green); }
+
+  /* ── BUTTONS ── */
+  .btn-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    width: 100%;
+    max-width: 340px;
+  }
+  button {
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    padding: 15px 12px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 0.12s, transform 0.08s, opacity 0.15s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  button:active:not(:disabled) { transform: scale(0.96); background: var(--surface2); }
+  button:disabled { opacity: 0.3; cursor: not-allowed; }
+
+  #btn-start {
+    background: var(--accent);
+    border-color: transparent;
+    color: #fff;
+    font-size: 16px;
+  }
+  #btn-start:active:not(:disabled) { background: #2a7edf; }
+
+  #btn-next {
+    background: var(--surface);
+    border-color: rgba(255,255,255,0.12);
+  }
+
+  #btn-extra {
+    background: rgba(240,160,48,0.12);
+    border-color: rgba(240,160,48,0.3);
+    color: var(--amber);
+  }
+  #btn-extra:active:not(:disabled) { background: rgba(240,160,48,0.22); }
+  #btn-extra:disabled { opacity: 0.25; }
+
+  #btn-reset {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text2);
+  }
+
+  /* ── COMPLETE ── */
+  #complete-msg {
+    display: none;
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--green);
+    margin-bottom: 12px;
+    letter-spacing: -0.3px;
+  }
+
+  /* ── ENTER HINT ── */
+  #enter-hint {
+    font-size: 11px;
+    color: var(--text3);
+    margin-top: 14px;
+    letter-spacing: 0.3px;
+  }
+</style>
+</head>
+<body>
+
+<div id="status">待機中</div>
+<div id="display">30</div>
+<div id="qcount">問 1 / 33</div>
+
+<div id="progress"></div>
+
+<div id="extra-row">
+  <span id="extra-label">考慮時間 残り</span>
+  <div id="extra-dots"></div>
+  <span id="extra-label2" style="font-size:12px;color:var(--text3)"></span>
+</div>
+
+<div id="complete-msg">✓ セット完了！</div>
+
+<div class="btn-row">
+  <button id="btn-start">開始</button>
+  <button id="btn-next" disabled>次の問題</button>
+  <button id="btn-extra" disabled>＋30秒</button>
+  <button id="btn-reset">リセット</button>
+</div>
+
+<div id="enter-hint">ENTERキー → ＋30秒</div>
+
+<script>
+const TOTAL = 33;
+const BASE = 30;
+const WARN = 10;
+const MAX_EXTRA = 5;
+
+let timeLeft = BASE, current = 1, extraLeft = MAX_EXTRA;
+let running = false, finished = false, extraActive = false;
+let interval = null, warnPlayed = false;
+let audioCtx = null;
+
+function getCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function beep(freq, dur, type='sine', vol=0.35) {
+  try {
+    const ctx = getCtx();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.connect(g); g.connect(ctx.destination);
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, ctx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    o.start(); o.stop(ctx.currentTime + dur);
+  } catch(e) {}
+}
+
+function warnSound()    { beep(880,.12); setTimeout(()=>beep(880,.12),180); setTimeout(()=>beep(1100,.22),360); }
+function nextSound()    { beep(660,.09); setTimeout(()=>beep(880,.13),110); }
+function extraSound()   { beep(660,.09); setTimeout(()=>beep(880,.14),110); }
+function timeoutSound() { beep(380,.12,'sawtooth',.28); setTimeout(()=>beep(280,.18,'sawtooth',.28),140); }
+function doneSound()    { beep(523,.14); setTimeout(()=>beep(659,.14),160); setTimeout(()=>beep(784,.28),320); }
+
+function buildPips() {
+  const el = document.getElementById('progress');
+  el.innerHTML = '';
+  for (let i=1; i<=TOTAL; i++) {
+    const d = document.createElement('div');
+    d.className = 'pip'; d.id = 'pip'+i;
+    el.appendChild(d);
+  }
+}
+
+function buildExtraDots() {
+  const el = document.getElementById('extra-dots');
+  el.innerHTML = '';
+  for (let i=0; i<MAX_EXTRA; i++) {
+    const d = document.createElement('div');
+    d.className = 'edot' + (i >= extraLeft ? ' used' : '');
+    d.id = 'edot'+i;
+    el.appendChild(d);
+  }
+}
+
+function updateDisplay() {
+  const el = document.getElementById('display');
+  el.textContent = timeLeft;
+  el.className = extraActive ? 'extra-mode' : (timeLeft <= WARN && timeLeft > 0 && running ? 'warning' : '');
+}
+
+function updateAll() {
+  document.getElementById('qcount').textContent = `問 ${current} / ${TOTAL}`;
+  updateDisplay();
+  buildExtraDots();
+  for (let i=1; i<=TOTAL; i++) {
+    const p = document.getElementById('pip'+i);
+    if (!p) continue;
+    p.className = 'pip';
+    if (i < current) p.classList.add('done');
+    else if (i === current && running) p.classList.add(extraActive ? 'extra-pip' : 'current');
+  }
+}
+
+function setStatus(text, cls='') {
+  const el = document.getElementById('status');
+  el.textContent = text; el.className = cls;
+}
+
+function startTimer() {
+  if (finished) return;
+  running = true; extraActive = false; warnPlayed = false;
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-next').disabled = false;
+  document.getElementById('btn-extra').disabled = extraLeft <= 0;
+  document.getElementById('complete-msg').style.display = 'none';
+  setStatus('進行中', 'running');
+  updateAll();
+  clearInterval(interval);
+  interval = setInterval(tick, 1000);
+}
+
+function tick() {
+  timeLeft--;
+  if (timeLeft === WARN && !warnPlayed) { warnPlayed = true; warnSound(); }
+  updateDisplay();
+  if (timeLeft <= 0) { clearInterval(interval); timeoutSound(); advanceQuestion(false); }
+}
+
+function advanceQuestion(manual=false) {
+  clearInterval(interval);
+  if (manual) nextSound();
+  if (current >= TOTAL) { endSet(); return; }
+  current++; timeLeft = BASE; extraActive = false; warnPlayed = false;
+  updateAll();
+  interval = setInterval(tick, 1000);
+}
+
+function endSet() {
+  running = false; finished = true;
+  clearInterval(interval);
+  document.getElementById('btn-start').disabled = true;
+  document.getElementById('btn-next').disabled = true;
+  document.getElementById('btn-extra').disabled = true;
+  setStatus('完了', 'done');
+  document.getElementById('complete-msg').style.display = 'block';
+  doneSound();
+  for (let i=1; i<=TOTAL; i++) {
+    const p = document.getElementById('pip'+i); if (p) p.className='pip done';
+  }
+}
+
+function useExtra() {
+  if (!running || extraLeft <= 0 || finished) return;
+  extraLeft--; extraActive = true;
+  timeLeft += BASE; warnPlayed = false;
+  document.getElementById('btn-extra').disabled = extraLeft <= 0;
+  extraSound(); updateAll();
+}
+
+function reset() {
+  clearInterval(interval);
+  running = false; finished = false; extraActive = false;
+  current = 1; timeLeft = BASE; extraLeft = MAX_EXTRA; warnPlayed = false;
+  document.getElementById('btn-start').disabled = false;
+  document.getElementById('btn-next').disabled = true;
+  document.getElementById('btn-extra').disabled = true;
+  document.getElementById('complete-msg').style.display = 'none';
+  setStatus('待機中', '');
+  buildPips(); buildExtraDots(); updateAll();
+}
+
+document.getElementById('btn-start').addEventListener('click', ()=>{ getCtx(); startTimer(); });
+document.getElementById('btn-next').addEventListener('click', ()=>{ if(running) advanceQuestion(true); });
+document.getElementById('btn-extra').addEventListener('click', ()=>{ getCtx(); useExtra(); });
+document.getElementById('btn-reset').addEventListener('click', reset);
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!running && !finished) { getCtx(); startTimer(); }
+    else if (running) { getCtx(); useExtra(); }
+  }
+});
+
+buildPips(); buildExtraDots(); updateAll();
+</script>
+</body>
+</html>
